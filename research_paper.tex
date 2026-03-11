@@ -1,0 +1,394 @@
+% ===========================
+% DOCUMENT CLASS
+% ===========================
+
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{hyperref}
+
+\begin{document}
+
+% ===========================
+% TITLE
+% ===========================I 
+\title{Real-Time SDN-Based DDoS Detection and Mitigation Using Lightweight Machine Learning in Mininet}
+
+\author{%
+\makebox[\textwidth][c]{%
+\begin{tabular}{ccc}
+\begin{minipage}{0.28\textwidth}\centering
+Amogh Deshpande\\
+\textit{Dept. Electronics and Telecommunication}\\
+\textit{Vishwakarma Institute of Information Technology}\\
+Pune, India\\
+amogh.22310126@viit.ac.in
+\end{minipage}
+&
+\begin{minipage}{0.28\textwidth}\centering
+Yash Vaibhav Pawar\\
+\textit{Dept. Electronics and Telecommunication}\\
+\textit{Vishwakarma Institute of Technology}\\
+Pune, India\\
+yash.22310785@viit.ac.in
+\end{minipage}
+&
+\begin{minipage}{0.28\textwidth}\centering
+Manasvi Ashok Chincholkar\\
+\textit{Dept. Electronics and Telecommunication}\\
+\textit{Vishwakarma Institute of Information Technology}\\
+Pune, India\\
+manasvi.22311508@viit.ac.in
+\end{minipage}
+\end{tabular}%
+}\\[1.5em]% space between rows
+\makebox[\textwidth][c]{%
+\begin{tabular}{cc}
+\begin{minipage}{0.35\textwidth}\centering
+Himanshu Prabhakar Umap\\
+\textit{Dept. Electronics and Telecommunication}\\
+\textit{Vishwakarma Institute of Information Technology}\\
+Pune, India\\
+himanshu.22311162@viit.ac.in
+\end{minipage}
+&
+\begin{minipage}{0.35\textwidth}\centering
+Dipti Pandit\\
+\textit{Dept. Electronics and Telecommunication}\\
+\textit{Vishwakarma Institute of Information Technology}\\
+Pune, India\\
+dipti.pandit@vit.edu
+\end{minipage}
+\end{tabular}%
+}
+}
+
+
+\maketitle
+% ===========================
+% ABSTRACT
+% ===========================
+
+\begin{abstract}
+Distributed Denial of Service (DDoS) attacks continue to pose significant threats to network infrastructure, overwhelming systems with malicious traffic that disrupts legitimate services. Traditional network security mechanisms lack the programmability and real-time responsiveness needed to effectively counter sophisticated DDoS campaigns. This paper presents a machine learning framework for real-time DDoS detection and mitigation in Software-Defined Networking (SDN) environments, implemented and validated using the Mininet network emulator. Our system leverages a scapy-based flow extraction module that replicates the CICFlowMeter feature set, while the Ryu controller is responsible solely for mitigation. This decoupled architecture ensures near-zero feature mismatch between training and deployment by computing the same 32 statistical features used to generate the CICDDoS2019 dataset for live traffic analysis. We perform multi-class classification over seven traffic categories---Benign, UDP, UDPLag, MSSQL, LDAP, NetBIOS, and Syn---enabling fine-grained identification of specific DDoS attack types. Through automated feature engineering that removes single-value and highly correlated features, we achieve effective dimensionality reduction from 88 to 32 features while preserving discriminative power. Experimental results using the CICDDoS2019 dataset demonstrate that Random Forest and XGBoost classifiers achieve high accuracy, precision, recall, F1-score, and ROC~AUC, while maintaining low computational overhead suitable for real-time deployment. Upon detecting DDoS traffic, the Ryu controller automatically installs OpenFlow drop rules to mitigate attacks at wire speed. This work demonstrates that combining CICFlowMeter-based feature extraction with ensemble learning and lightweight SDN mitigation provides an effective, scalable, and deployment-ready approach to real-time DDoS defense.
+\end{abstract}
+
+% ===========================
+% SECTION 1: INTRODUCTION
+% ===========================
+
+\section{Introduction}
+
+The rapid expansion of IoT devices and cloud-based services has dramatically increased the attack surface for Distributed Denial of Service (DDoS) threats. Traditional security architectures, reliant on fixed rule sets and signature-based detection, lack the network-wide visibility and agility required to counter modern terabit-scale or polymorphic attacks. Software-Defined Networking (SDN) addresses these limitations by decoupling the control and data planes, enabling centralized, programmable traffic management via the OpenFlow protocol \cite{McKeown2008}. While Machine Learning (ML) offers promising results in identifying complex traffic patterns, many existing SDN-ML integrations introduce prohibitive computational overhead or latency. This research addresses the need for a practical, real-time DDoS detection system that balances detection accuracy with strict performance constraints.
+
+We propose an automated, lightweight framework validated against the CICDDoS2019 benchmark dataset. Our work contributes a complete SDN-based detection framework using the Mininet emulator and Ryu controller, capable of performing multi-class classification across six distinct DDoS attack types. To optimize performance, we develop an automated feature engineering approach that removes single-value columns and highly correlated features ($>0.8$), significantly reducing overhead without sacrificing accuracy. Furthermore, we conduct a comparative analysis of five classifiers—Random Forest, XGBoost, Extra Trees, KNN, and Multi-Layer Perceptron—to identify the most suitable model for real-time deployment. Finally, we implement an automated mitigation logic that dynamically installs OpenFlow rules to drop malicious traffic upon detection.
+
+The remainder of this paper is organized as follows. Section II reviews related work in ML-based DDoS detection. Section III describes the proposed system architecture, while Sections IV through VI discuss the dataset, preprocessing, and the lightweight feature selection strategy. Section VII presents the experimental results and model comparisons. Section VIII explains the SDN-based mitigation mechanism, and Sections IX and X provide a discussion on limitations and concluding remarks.
+
+% ===========================
+% SECTION 2: RELATED WORK
+% ===========================
+
+\section{Related Work}
+
+Lightweight and real-time DDoS detection in SDN has attracted growing interest. Suvra~\cite{Suvra2025} demonstrates that classical methods such as Random Forest and XGBoost outperform deep learning in inference speed on SDN controllers, while Saini and Behal~\cite{Saini2020} confirm that ensemble methods generalize better than single classifiers across attack scenarios. Singh et al.~\cite{Singh2023} identify feature engineering as an underexplored bottleneck, noting that many studies rely on excessively large feature sets without guidance on minimal discriminative subsets.
+
+Big-data and deep-learning approaches offer accuracy gains but at significant deployment cost. Hamedani et al.~\cite{Hamedani2023} and Zhou et al.~\cite{Zhou2018} integrate Apache Spark and Spark Streaming respectively into SDN pipelines, introducing infrastructure overhead unsuitable for edge or controller-hosted deployment. Ahmim et al.~\cite{Ahmim2023} propose hybrid CNN-RNN architectures for IoT DDoS detection, while Nafea et al.~\cite{Nafea2024} review time-series detection methods---both incur high memory and sequential-modeling costs. Segura and Barboza~\cite{Segura2024} and Musa et al.~\cite{Musa2024} advocate centralising lightweight detection at the SDN control plane rather than on resource-constrained end devices.
+
+A critical gap identified by Sudar et al.~\cite{Sudar2021} is the feature mismatch between datasets used for training and the flow statistics available via OpenFlow APIs; their POX-based prototype demonstrates feasibility but does not resolve this mapping problem. Furthermore, most proposed systems are validated only on offline datasets, with limited use of realistic network emulation platforms.
+
+Our work addresses these gaps by (1) using the same flow extraction tool (scapy replicating CICFlowMeter statistics) for both training data generation and live inference, eliminating feature mismatch; (2) applying automated correlation-based feature reduction to 32 features; and (3) validating detection and automated mitigation end-to-end in a Mininet SDN emulation.
+
+
+
+% ===========================
+% SECTION 3: SYSTEM ARCHITECTURE
+% ===========================
+
+\section{System Architecture}
+
+The proposed framework adopts a decoupled three-component architecture—separating the data, detection, and control planes—to eliminate feature mismatch and mimic real-world Security Operations Center (SOC) deployments. This design, illustrated in Figure~\ref{fig:architecture}, ensures that detection and mitigation are handled as independent, loosely coupled services.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\textwidth]{architecture_diagram.png}
+\caption{CICFlowMeter-Based SDN DDoS Detection Architecture}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Data Plane: Mininet Network Emulation}
+
+Our topology, implemented in Mininet~\cite{Lantz2010}, consists of an attacker (\texttt{h1}: 10.0.0.1) and a victim (\texttt{h2}: 10.0.0.2) connected via an OpenFlow 1.3-enabled virtual switch \texttt{s1}. The switch forwards packets based on Ryu controller flow tables while mirroring all traffic to its interfaces. This enables passive packet capture without introducing additional latency or network overhead.
+
+\subsection{Detection Plane: CICFlowMeter + ML Service}
+
+To ensure (\textit{zero feature mismatch}) with the CICDDoS2019 benchmark, we utilize CICFlowMeter for real-time extraction of bidirectional flow-level statistics. A standalone Python service (\texttt{cic\_to\_ml.py}) polls the resulting (\texttt{cicflows.csv}), selects 32 optimal features, and applies MinMaxScaler normalization before performing inference with a pre-trained Random Forest classifier. This modular approach offers three advantages: it maintains feature parity with the training environment, prevents ML inference from taxing the controller's CPU, and allows the detection service to scale independently of network management.
+
+\subsection{Control Plane: Ryu Mitigation Controller}
+
+The Ryu controller serves as a dedicated mitigation engine, implementing L2 learning-switch logic while monitoring ML predictions. Upon identifying a malicious flow, the controller reactively installs a high-priority (100) OpenFlow flow rule with a DROP action for the specific attacker-victim IP pair. These rules include a 300-second idle timeout to ensure the mitigation is both dynamic and temporary. By offloading feature extraction and inference, the control plane remains lightweight and responsive to real-time policy enforcement.
+
+\subsection{Implementation Environment and Dependency Management}
+
+The system was implemented and validated on Ubuntu 22.04 LTS with Python 3.10 and Open vSwitch 2.17. Table~\ref{tab:env} summarizes the complete software stack used during development and evaluation.
+
+\begin{table}[h]
+\centering
+\caption{Software Environment}
+\label{tab:env}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Component} & \textbf{Version} \\ \hline
+Operating System & Ubuntu 22.04 LTS \\
+Python & 3.10 \\
+Mininet & 2.3.0 \\
+Open vSwitch & 2.17 \\
+Ryu SDN Framework & 4.34 \\
+scikit-learn & 1.6.1 \\
+NumPy & 2.2.6 \\
+SciPy & 1.15.3 \\
+Scapy & 2.7.0 \\ \hline
+\end{tabular}
+\end{table}
+
+Three compatibility issues required resolution before the system could operate correctly. First, Ryu 4.34 depends on \texttt{dnspython} and \texttt{eventlet}, whose default pip versions reference \texttt{collections.MutableMapping}---removed in Python 3.10---causing an \texttt{AttributeError} on startup. Pinning \texttt{dnspython==2.3.0} and \texttt{eventlet==0.35.2} resolves this. Second, a one-line patch to Ryu's WSGI module corrects a stale \texttt{ALREADY\_HANDLED} import that raises an \texttt{ImportError} under newer eventlet versions. Third, because invoking \texttt{sudo python3} resolves \texttt{\textasciitilde/.local} to \texttt{/root/.local} rather than the active user's home directory, packet capture scripts must explicitly prepend the user site-packages path via \texttt{sys.path.insert} to access scapy and other user-installed libraries under elevated privilege.
+
+% ===========================
+% SECTION 4: DATASET AND FEATURE ENGINEERING
+% ===========================
+
+\section{Dataset and Feature Engineering}
+
+The CICDDoS2019 dataset~\cite{Sharafaldin2019}, developed by the Canadian Institute for Cybersecurity, provides a comprehensive collection of realistic DDoS and legitimate background traffic. It consists of network flow records captured in a testbed environment where diverse attack vectors were launched against victim servers, offering a robust foundation for training and evaluating machine learning models.
+
+The dataset comprises over 50 million flow records with 88 statistical features—including packet-level, timing, and payload size metrics—extracted via CICFlowMeter. It provides labeled ground truth for reflection-based (DNS, NTP, SSDP, LDAP), exploitation-based (NetBIOS, MSSQL, UDP-Lag), and protocol-based attacks (Syn, UDP, TFTP), facilitating high-granularity supervised learning.
+
+We retain the multi-class label structure to enable fine-grained attack type identification. The training and testing data are loaded from separate Parquet files. Since label naming conventions differ between the training and testing partitions, we apply a label mapping to unify the class names: \texttt{DrDoS\_UDP} is mapped to \texttt{UDP}, \texttt{DrDoS\_MSSQL} to \texttt{MSSQL}, \texttt{DrDoS\_LDAP} to \texttt{LDAP}, \texttt{DrDoS\_NetBIOS} to \texttt{NetBIOS}, and \texttt{UDP-lag} to \texttt{UDPLag}, while \texttt{Syn} and \texttt{Benign} labels are retained as-is. The \texttt{WebDDoS} class, which appears only in the test set and has no corresponding training samples, is removed. After unification, the dataset contains seven distinct classes: Benign, UDP, UDPLag, MSSQL, LDAP, NetBIOS, and Syn. Figure~\ref{fig:class_dist} illustrates the resulting class distribution in the training set.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\textwidth]{class_distribution.png}
+\caption{Class Distribution in the CICDDoS2019 Training Dataset}
+\label{fig:class_dist}
+\end{figure}
+
+\subsection{Data Preprocessing and Pipeline}
+
+Preprocessing begins by removing flows containing infinite values, NaN entries, negative statistics, or duplicate records. To address class imbalance, we employ random undersampling and weighted loss functions, ensuring the model identifies minority attack classes without bias. Target labels are converted to integers using \texttt{LabelEncoder}, and numeric features are normalized to a $[0, 1]$ range via \texttt{MinMaxScaler}, fitted strictly on the training partition to prevent data leakage.
+
+A primary advantage of this architecture is the near-\textit{zero feature mismatch} achieved by computing the same 32 statistical features used in the CICDDoS2019 dataset during live Mininet deployment. This minimizes the approximation errors inherent in mapping raw OpenFlow counters to complex flow features. While the original dataset uses 88 features, our methodology reduces this to 32 non-redundant features (see Section~V) to optimize real-time performance. The \texttt{cic\_to\_ml.py} service replicates this exact scaling and selection pipeline during inference, as summarized in Figure~\ref{fig:pipeline}.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\textwidth]{preprocessing_pipeline.png}
+\caption{Data Preprocessing and Feature Engineering Pipeline}
+\label{fig:pipeline}
+\end{figure}
+
+% ===========================
+% SECTION 5: FEATURE SELECTION FOR SDN
+% ===========================
+\section{Feature Selection for SDN Deployment}
+
+Effective feature selection is critical for resource-constrained, real-time SDN environments. While the CICDDoS2019 dataset provides 88 initial features, many are redundant or constant. We employ an automated two-step reduction strategy to balance discriminative power with computational efficiency. First, we eliminate constant-value features that carry no information. Second, we compute an absolute Pearson correlation matrix and remove one feature from every pair with a coefficient exceeding $0.8$. This reduces multicollinearity and prevents overfitting by retaining only independent descriptors.
+
+This principled dimensionality reduction results in a streamlined set of 32 non-redundant features (listed in Table~\ref{tab:features} in Section~VIII). A primary advantage of our decoupled architecture is that while feature reduction optimizes model training, the flow capture module deployed alongside the Mininet switch computes these features natively via scapy. This avoids burdening the Ryu controller with extraction tasks, ensuring it remains dedicated to high-speed mitigation. By ensuring the model operates on the exact feature distributions encountered during training, we minimize the approximation errors typical of systems relying solely on OpenFlow counter statistics.
+% ===========================
+% SECTION 6: MACHINE LEARNING MODELS
+% ===========================
+
+\section{Machine Learning Models}
+
+We evaluate five classifiers selected for their complementary trade-offs between accuracy, inference speed, and deployment overhead in resource-constrained SDN controllers.
+\textbf{Random Forest}~\cite{Breiman2001} (default \texttt{RandomForestClassifier}) builds an ensemble of bootstrapped decision trees with random feature subsets at each split, offering high accuracy, built-in feature importance, and fast parallel inference.
+\textbf{XGBoost} (\texttt{XGBClassifier}, defaults) uses sequential gradient-boosted trees with regularization, typically achieving the highest ROC~AUC among the compared models.
+\textbf{Extra Trees} (\texttt{ExtraTreesClassifier}, defaults) randomizes split thresholds rather than searching optimally, reducing training time while matching Random Forest accuracy on most classes.
+\textbf{KNN} ($k{=}10$) requires no training phase but incurs $O(n)$ inference cost per sample, making it unsuitable for high-throughput SDN deployment.
+\textbf{MLP} (\texttt{hidden\_layer\_sizes=(100,)}, \texttt{max\_iter=1000}) learns nonlinear decision boundaries but demands significantly longer training time and is sensitive to hyperparameter choices.
+Ensemble tree methods (Random Forest, XGBoost, Extra Trees) are hypothesized to dominate due to their inference speed and robustness; Section~VII validates this experimentally.
+
+% ===========================
+% SECTION 7: EXPERIMENTAL RESULTS
+% ===========================
+
+\section{Experimental Results and Discussion}
+
+We evaluate the performance of five machine learning algorithms on the multi-class DDoS detection task using our correlation-reduced feature set of 32 features. The CICDDoS2019 dataset is loaded from separate training and testing Parquet files. The training data is further split into 80\% training and 20\% validation subsets using \texttt{train\_test\_split} with \texttt{random\_state=42}, yielding 93,496 training samples, 23,374 validation samples, and 38,922 test samples. We use scikit-learn implementations for all algorithms except XGBoost, which uses the official XGBoost library.
+
+Table~\ref{tab:performance} presents comprehensive performance metrics for each algorithm evaluated on the validation set, including accuracy, weighted precision, weighted recall, weighted F1-score, ROC~AUC (one-vs-rest), and five-fold cross-validation score. These metrics provide a multidimensional view of model effectiveness for multi-class classification.
+
+\begin{table}[h]
+\centering
+\caption{Model Performance Comparison (Validation Set)}
+\label{tab:performance}
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Recall} & \textbf{F1} & \textbf{ROC AUC} & \textbf{CV} \\ \hline
+Random Forest & 99.33 & 99.33 & 99.33 & 99.32 & 99.27 & 99.33 \\
+KNN ($k$=10) & 99.06 & 99.03 & 99.06 & 99.04 & 97.56 & 99.04 \\
+Extra Trees & 99.29 & 99.29 & 99.29 & 99.28 & 97.01 & 99.27 \\
+MLP & 98.83 & 98.81 & 98.83 & 98.81 & 99.03 & 98.86 \\
+XGBoost & 99.24 & 99.25 & 99.24 & 99.24 & 99.38 & 99.18 \\ \hline
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:accuracy} provides a visual comparison of model accuracies, while Figure~\ref{fig:roc} presents the ROC curves for all five classifiers.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.45\textwidth]{accuracy_comparison.png}
+\caption{Model Accuracy Comparison on CICDDoS2019}
+\label{fig:accuracy}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\textwidth]{roc_curves.png}
+\caption{ROC Curves (One-vs-Rest) for Multi-Class DDoS Detection}
+\label{fig:roc}
+\end{figure}
+
+The results demonstrate that all five classifiers achieve strong multi-class detection performance, with accuracies exceeding 98.8\%. Random Forest achieves the highest overall accuracy at 99.33\%, followed closely by Extra Trees at 99.29\% and XGBoost at 99.24\%. These three ensemble tree-based algorithms exhibit near-identical weighted precision and recall, indicating balanced performance across all seven traffic classes.
+
+The high weighted recall values (above 99\%) for ensemble methods are particularly important for DDoS detection, as they indicate that very few actual attacks are misclassified as benign traffic (false negatives). Missing a true attack could allow malicious flows to continue degrading service quality, making recall a critical metric. Similarly, the high weighted precision values minimize false positives, reducing the risk of incorrectly blocking legitimate traffic.
+
+KNN with $k=10$ achieves 99.06\% accuracy, performing competitively with ensemble methods. However, its ROC~AUC of 97.56\% is notably lower than those of Random Forest (99.27\%) and XGBoost (99.38\%), suggesting that KNN's probability estimates are less discriminative across classes. Additionally, KNN's instance-based inference requires computing distances to all training samples, making it slower for large datasets.
+
+MLP achieves 98.83\% accuracy with the highest training time among all models (approximately 15 minutes versus under 1 minute for tree-based methods). Notably, MLP achieves a strong ROC~AUC of 99.03\%, indicating good discriminative ability between DDoS and non-DDoS traffic. However, the additional model complexity, significantly longer training time, and hyperparameter sensitivity do not provide sufficient accuracy gains to justify choosing MLP over Random Forest or XGBoost in practical deployments.
+
+An important observation is the distinction between ROC~AUC and accuracy rankings. While Random Forest achieves the highest accuracy (99.33\%), XGBoost achieves the highest ROC~AUC (99.38\%), suggesting superior probability calibration across classes. MLP also achieves a competitive ROC~AUC (99.03\%), indicating that its learned representations capture meaningful class separations even though its hard predictions are slightly less accurate than tree-based methods.
+
+We evaluated model robustness through five-fold cross-validation on the training set. All models demonstrate consistent cross-validation scores that closely track their validation set performance, with Random Forest achieving 99.33\% CV score and XGBoost 99.18\%. This consistency indicates that the models generalize well and are not overfitting to the specific training-validation partition.
+
+The confusion matrices for top-performing models reveal interesting patterns, as shown in Figure~\ref{fig:cm}. The primary source of classification errors for all algorithms is a small subset of flows with characteristics that bridge the boundary between related attack types—for example, UDP and UDPLag flows that share similar statistical profiles. These edge cases represent an inherent limitation of flow-level statistical features and suggest potential value in incorporating protocol-specific analysis in future work.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\textwidth]{confusion_matrix.png}
+\caption{Confusion Matrix for Random Forest Classifier (Validation Set)}
+\label{fig:cm}
+\end{figure}
+
+Based on these comprehensive results, we conclude that Random Forest represents the most suitable algorithm for SDN-based multi-class DDoS detection. It achieves the highest accuracy (99.33\%) with balanced performance across all seven classes, requires minimal hyperparameter tuning, and offers fast training and inference times. The trained Random Forest model is exported as a pickle file (\texttt{random\_forest\_model.pkl}) for deployment in the SDN controller.
+
+% ===========================
+% SECTION 8: SDN MITIGATION
+% ===========================
+
+\section{SDN-Based DDoS Detection and Mitigation}
+
+Our decoupled pipeline has three stages: (1) a scapy-based flow capture module writing 32-feature flows to \texttt{cicflows.csv} every 10 s; (2) a Python ML service polling the CSV every 2 s, normalising features with the pre-trained \texttt{scaler.pkl}, and running the Random Forest to produce per-flow predictions in \texttt{cic\_with\_predictions.csv}; and (3) the Ryu controller reading those predictions every 5 s and installing an OpenFlow DROP rule (priority 100, idle-timeout 300 s) for each detected attacker--victim IP pair. Figure~\ref{fig:mitigation} shows this pipeline.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.38\textwidth]{mitigation_flow.png}
+\caption{Detection and Mitigation Workflow}
+\label{fig:mitigation}
+\end{figure}
+
+The 32 features used for inference—selected by the correlation-based reduction in Section~V—are listed in Table~\ref{tab:features}.
+
+\begin{table}[h]
+\centering
+\caption{32 Features for Real-Time Inference (from \texttt{scaler.pkl})}
+\label{tab:features}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Category} & \textbf{Features} \\ \hline
+Flow & Protocol, Flow Duration \\
+Packet counts & Total Fwd/Bwd Packets \\
+Fwd length & Total, Max, Min, Std \\
+Bwd length & Max, Min \\
+Rates & Flow Bytes/s, Packets/s, Bwd Packets/s \\
+IAT & Flow IAT Mean/Min; Bwd IAT Total/Mean/Min \\
+TCP flags & Fwd PSH, SYN, ACK, URG, CWE counts \\
+Header & Fwd/Bwd Header Length \\
+Window & Init Fwd/Bwd Win Bytes \\
+Other & Down/Up Ratio, Fwd Act Data Pkts \\
+Active/Idle & Active Mean/Std, Idle Std \\ \hline
+\end{tabular}
+\end{table}
+
+\subsection{Live Validation}
+
+Figure~\ref{fig:demo} (see before conclusion) shows all four components running simultaneously during a SYN flood attack. The Ryu controller detects over 9{,}000 attack flows and installs DROP rules; the Mininet terminal immediately shows 100\% packet loss confirming data-plane enforcement.
+
+% ===========================
+% SECTION 9: LIMITATIONS
+% ===========================
+
+\section{Limitations and Future Work}
+
+Key limitations are: (1) Mininet emulation does not reproduce hardware-scale link delays and packet loss of production ISP networks; (2) the static Random Forest model is vulnerable to concept drift as attack patterns evolve; (3) mitigation is restricted to binary DROP actions and cannot handle spoofed-source scenarios; and (4) the scapy flow extractor approximates some CICFlowMeter statistics (e.g., \texttt{Active Mean}, \texttt{Idle Std}), introducing a minor distributional shift at inference time.
+
+Future work will focus on online model updates against concept drift, attack-type-specific rate-limiting mitigations, LSTM-based temporal traffic modeling, and physical testbed validation.
+
+% ===========================
+% SECTION 10: CONCLUSION
+% ===========================
+
+\section{Conclusion}
+
+We presented a decoupled three-component framework for real-time DDoS detection and mitigation in SDN: a scapy-based flow extractor replicating CICFlowMeter statistics, a standalone Random Forest prediction service operating on 32 correlation-reduced features, and a lightweight Ryu controller that enforces OpenFlow DROP rules upon attack detection. Evaluated on CICDDoS2019, Random Forest achieves 99.33\% accuracy, 99.27\% ROC~AUC, and 99.33\% five-fold CV score across seven traffic classes. Live Mininet experiments confirm that DROP rules are installed within one prediction cycle and reduce attack throughput to zero as validated by 100\% \texttt{hping3} packet loss. By separating detection from control, the architecture eliminates feature mismatch, keeps the controller lightweight, and mirrors production SOC deployments---demonstrating a practical, deployable approach to automated DDoS defense.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{demo_screenshot.png}
+\caption{Four-terminal live demo. \textbf{Top-left:} Ryu detecting SYN flows and installing DROP rules. \textbf{Top-right:} 100\% packet loss confirming blocking. \textbf{Bottom-left:} Scapy flow capture. \textbf{Bottom-right:} ML service reporting zero attacks after rules are active.}
+\label{fig:demo}
+\end{figure}
+
+% ===========================
+% REFERENCES (IEEE FORMAT)
+% ===========================
+
+\begin{thebibliography}{10}
+
+\bibitem{Suvra2025}
+D. K. Suvra, ``An Efficient Real Time DDoS Detection Model Using Machine Learning Algorithms,'' \emph{arXiv preprint arXiv:2501.14311}, Jan. 2025.
+
+\bibitem{Hamedani2023}
+A. F. Hamedani, M. Aziz, R. Yahyapour, and P. Wieder, ``Big Data Framework to Detect and Mitigate Distributed Denial of Service (DDoS) Attacks in Software-Defined Networks,'' in \emph{Proc. ICECCME}, Tenerife, Spain, 2023, pp. 1--6.
+
+\bibitem{Nafea2024}
+A. A. Nafea et al., ``Detection Systems for Distributed Denial-of-Service (DDoS) Attack Based on Time Series: A Review,'' in \emph{Proc. SSD}, 2024, pp. 43--49.
+
+\bibitem{Singh2023}
+S. Singh, M. Gupta, and D. K. Sharma, ``DDoS Attack Detection with Machine Learning: A Systematic Mapping of Literature,'' in \emph{Proc. ICSSIT}, 2023, pp. 939--945.
+
+\bibitem{Segura2024}
+G. N. Segura and E. C. Barboza, ``Machine Learning for DDoS Attack Detection in Software-defined IoT,'' in \emph{Proc. CONCAPAN XLII}, 2024, pp. 1--6.
+
+\bibitem{Zhou2018}
+B. Zhou et al., ``Machine-Learning-Based Online DDoS Detection Using Spark Streaming,'' in \emph{Proc. IEEE ICC}, 2018, pp. 1--6.
+
+\bibitem{Ahmim2023}
+A. Ahmim et al., ``Distributed Denial of Service Attack Detection for the Internet of Things Using Hybrid Deep Learning Model,'' \emph{IEEE Access}, vol. 11, pp. 119862--119888, Oct. 2023.
+
+\bibitem{Musa2024}
+N. S. Musa et al., ``Machine Learning and Deep Learning Techniques for DDoS Anomaly Detection in SDN,'' \emph{IEEE Access}, vol. 12, pp. 17982--18014, Jan. 2024.
+
+\bibitem{Saini2020}
+P. S. Saini and S. Behal, ``Detection of DDoS Attacks using Machine Learning Algorithms,'' in \emph{Proc. INDIACom}, 2020, pp. 16--21.
+
+\bibitem{Sudar2021}
+K. M. Sudar et al., ``Detection of Distributed Denial of Service Attacks in SDN using Machine Learning Techniques,'' in \emph{Proc. ICCCI}, Coimbatore, India, 2021, pp. 1--5.
+
+
+\bibitem{McKeown2008}
+N. McKeown et al., ``OpenFlow: Enabling Innovation in Campus Networks,'' \emph{ACM SIGCOMM Comput. Commun. Rev.}, vol. 38, no. 2, pp. 69--74, Mar. 2008.
+
+\bibitem{Lantz2010}
+B. Lantz, B. Heller, and N. McKeown, ``A Network in a Laptop: Rapid Prototyping for Software-Defined Networks,'' in \emph{Proc. ACM HotNets-IX}, Monterey, CA, 2010, pp. 1--6.
+
+\bibitem{Sharafaldin2019}
+I. Sharafaldin, A. H. Lashkari, S. Hakak, and A. A. Ghorbani, ``Developing Realistic Distributed Denial of Service (DDoS) Attack Dataset and Taxonomy,'' in \emph{Proc. IEEE ICCST}, Athens, Greece, 2019, pp. 1--8.
+
+\bibitem{Breiman2001}
+L. Breiman, ``Random Forests,'' \emph{Mach. Learn.}, vol. 45, no. 1, pp. 5--32, Oct. 2001.
+
+\end{thebibliography}
+
+\end{document}

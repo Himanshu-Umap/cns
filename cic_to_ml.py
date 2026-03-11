@@ -133,7 +133,7 @@ def main():
             "Destination IP", "Dst IP",
             "Source Port", "Src Port",
             "Destination Port", "Dst Port",
-            "Protocol", "Timestamp", "Label"
+            "Timestamp", "Label"
         ]
         feature_cols = [c for c in df.columns if c not in metadata_cols and df[c].dtype in ['float64', 'int64', 'float32', 'int32']]
 

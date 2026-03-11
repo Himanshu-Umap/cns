@@ -129,6 +129,7 @@ Wait for `mininet>` prompt. In Terminal 1 you should see: `[+] Switch connected`
 ```bash
 cd ~/CNS-Project
 sudo cicflowmeter -i s1-eth1 -c cicflows.csv
+sudo ./run_cicflowmeter.sh -i s1-eth1 -c cicflows.csv
 ```
 
 ### Terminal 4 — ML Prediction Service
